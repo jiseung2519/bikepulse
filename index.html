@@ -176,6 +176,8 @@ ul.rules{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
 .heat .code,.bars .code{font:500 11px var(--body);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .heat .h{font-size:9px}
 .pend{border-left:4px solid var(--accent)}.pend ol{margin:8px 0;padding-left:20px;line-height:1.6}.pend li.done{font-weight:600}
+.mk .lv{fill:var(--ink);font:700 12px var(--body);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.kv .now b{font-size:2.4em;line-height:1;color:var(--accent)}
 button[disabled]{opacity:.5;cursor:not-allowed}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="base"></g></defs></svg>
@@ -204,6 +206,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
     <span><svg class="lg" viewBox="-7 -7 14 14"><path class="g-drain" d="M-6-5H6L0 6Z"/></svg>Drop-off point: running short</span>
     <span><svg class="lg" viewBox="-7 -7 14 14"><path class="g-fill" d="M-6 5H6L0-6Z"/></svg>Pick-up point: piling up</span>
     <span><svg class="lg" viewBox="-7 -7 14 14"><circle class="g-ok" r="4.5"/></svg>Balanced</span>
+    <span id="lvkey" hidden><b style="font-size:1.15em;margin-right:6px">3</b>Number: bikes there now</span>
   </div>
   <div class="panel" id="card"></div>
   <div class="panel"><h3>Most imbalanced stations now</h3><p class="note">Rentals minus returns in this hour.</p><div class="list" id="list"></div></div>
@@ -398,7 +401,8 @@ async function pollLive(){if(document.hidden)return;
   checkPending();render();renderLive();renderPending()}catch(e){}}
 function renderMap(){
   $('#mk').innerHTML=S.map(s=>{const k=status(s,st.i);
-    return `<g class="mk ${k}${s.id===st.sel?' sel':''}" data-id="${s.id}" tabindex="0" role="button" transform="translate(${s.x} ${s.y})" aria-label="${s.short}: ${LABEL[k]}, ${f1(s.rent[st.i])} rentals and ${f1(s.ret[st.i])} returns this hour"><circle class="hit" r="11"/><circle class="ring" r="9"/>${k==='ok'?'<circle class="gl" r="3.6"/>':`<path class="gl" d="${GLYPH[k]}"/>`}</g>`}).join('');
+    return `<g class="mk ${k}${s.id===st.sel?' sel':''}" data-id="${s.id}" tabindex="0" role="button" transform="translate(${s.x} ${s.y})" aria-label="${s.short}: ${LABEL[k]}, ${f1(s.rent[st.i])} rentals and ${f1(s.ret[st.i])} returns this hour"><circle class="hit" r="11"/><circle class="ring" r="9"/>${k==='ok'?'<circle class="gl" r="3.6"/>':`<path class="gl" d="${GLYPH[k]}"/>`}${LIVE.on&&s.id in LIVE.bikes?`<text class="lv" ${s.x>DATA.w-20?'x="-8.5" text-anchor="end"':'x="8.5"'} y="4.2">${LIVE.bikes[s.id]}</text>`:''}</g>`}).join('');
+  $('#lvkey').hidden=!LIVE.on;
   const s=byId[st.sel],k=status(s,st.i),p=persist(s,st.i),n=cum(s,st.i);
   let why='Rentals and returns are close to even this hour.';
   if(k==='drain')why='Bikes leave faster than they come back this hour, so the station runs short.';
@@ -406,7 +410,7 @@ function renderMap(){
   if(p==='Temporary')why+=' Over the whole day the two even out.';
   if(p==='Structural')why+=' The gap also holds over the whole day, so it needs a truck.';
   $('#card').innerHTML=`<div class="row"><h2>${s.short}</h2><span class="pill ${k}">${LABEL[k]}</span>${chip(s)}</div>
-    <div class="kv"><div><b>${f1(s.rent[st.i])}</b><span>rentals, ${fmt(st.i)} to ${fmt(st.i+1)}</span></div><div><b>${f1(s.ret[st.i])}</b><span>returns, same hour</span></div><div><b>${sg(n)}</b><span>bikes since 06:00</span></div></div>
+    <div class="kv">${LIVE.on&&s.id in LIVE.bikes?`<div class="now"><b>${LIVE.bikes[s.id]}</b><span>${LIVE.bikes[s.id]===1?'bike':'bikes'} here now, ${LIVE.when}</span></div>`:''}<div><b>${f1(s.rent[st.i])}</b><span>rentals, ${fmt(st.i)} to ${fmt(st.i+1)}</span></div><div><b>${f1(s.ret[st.i])}</b><span>returns, same hour</span></div><div><b>${sg(n)}</b><span>bikes since 06:00</span></div></div>
     <p>${why}</p><p class="note">Typical weekday total: ${Math.round(s.day.r)} rentals and ${Math.round(s.day.t)} returns.${s.id in LIVE.bikes?` ${LIVE.on?'Live':'Live snapshot'}, ${LIVE.when}: ${nb(LIVE.bikes[s.id])} available.`:''}</p>
     <div class="row"><button class="cta" id="go" type="button">See missions at ${fmt(st.i)}</button></div>`;
   $('#go').onclick=()=>{location.hash='missions'};
