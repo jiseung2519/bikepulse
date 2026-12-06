@@ -68,6 +68,11 @@ section{display:flex;flex-direction:column;gap:14px}
 .note{color:var(--muted);font-size:12.5px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:8px}
+.mode button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 0;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted);min-height:34px}
+.mode button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.mode button[data-mode="live"]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:7px;vertical-align:1px}
+#time:disabled{opacity:.45}
 .days{display:grid;grid-template-columns:1.7fr repeat(7,minmax(0,1fr));gap:4px}
 .days button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 0;font-size:12px;font-weight:600;cursor:pointer;color:var(--muted);min-height:30px}
 .days button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
@@ -191,6 +196,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="base"></g></defs></svg>
 <header class="top"><div class="gut">
   <div class="brand"><h1>BikePulse</h1><span>KAIST · student prototype</span><span class="badge">Tashu trips 2026</span></div>
+  <div class="mode" id="mode" role="group" aria-label="View" hidden><button type="button" data-mode="live">Live now</button><button type="button" data-mode="typ">Typical day</button></div>
   <div class="time">
     <button id="play" type="button" aria-label="Play the day">▶</button>
     <input id="time" type="range" min="0" max="17" step="1" value="2" aria-label="Time of day">
@@ -368,7 +374,8 @@ function route(G,s,t,beta,hi,steps){const dist=new Float64Array(G.n).fill(Infini
 if(typeof document!=='undefined'){
 const $=q=>document.querySelector(q);
 const SEED=[{when:'Example',text:'Moved a bike from 카이스트 창의학습관 to 어은치안센터 입구',pts:20}];
-const st={i:2,sel:'ST0375',ride:1500,comp:0.6,o:'ST0375',d:'ST0374',slack:true,all:false,day:'wk',pts:20,hist:SEED.slice(),today:0,last:null,pend:null};
+const st={i:2,sel:'ST0375',ride:1500,comp:0.6,o:'ST0375',d:'ST0374',slack:true,all:false,day:'wk',pts:20,hist:SEED.slice(),today:0,last:null,pend:null,mode:'typ'};
+const LV=()=>LIVE.on&&st.mode==='live';        // live view: the map shows now; otherwise it shows a typical day
 try{const v=JSON.parse(localStorage.getItem('bikepulse4'));if(v&&Array.isArray(v.hist)){st.pts=v.pts;st.hist=v.hist;st.pend=v.pend||null}}catch(e){}
 const save=()=>{try{localStorage.setItem('bikepulse4',JSON.stringify({pts:st.pts,hist:st.hist,pend:st.pend}))}catch(e){}};
 let toastT;const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,2600)};
@@ -405,18 +412,19 @@ function checkPending(){const p=st.pend;if(!p||!LIVE.on)return;
  if(now-p.t0>WINDOW){st.pend=null;st.hist.unshift({when:`${kst(new Date(now))}, not confirmed within 30 minutes`,text:`Mission ${o.short} to ${d.short}`,pts:0});save();renderPoints();toast('Mission not confirmed in time.');return}
  p.oLast=a;p.dLast=b;save()}
 function goNow(){const t=new Date(Date.now()+9*3600e3),h=t.getUTCHours();          // Korea time
- if(h>=H0&&h<H0+NH)st.i=h-H0;st.day=String((t.getUTCDay()+6)%7);setDay(st.day)}
+ st.i=Math.min(NH-1,Math.max(0,h-H0));st.day=String((t.getUTCDay()+6)%7);setDay(st.day)}
 let firstLive=true;
 async function pollLive(){if(document.hidden)return;
  try{const r=await fetch('api/stations',{cache:'no-store'});if(!r.ok)return;const j=await r.json();
   if(!j.bikes||!Object.keys(j.bikes).length)return;
   LIVE.bikes=j.bikes;LIVE.when=kst(new Date(j.when));LIVE.on=true;
-  if(firstLive){firstLive=false;goNow()}
+  if(firstLive){firstLive=false;st.mode='live'}
+  if(LV())goNow();
   checkPending();render();renderLive();renderPending()}catch(e){}}
 function renderMap(){
   $('#mk').innerHTML=S.filter(s=>s.id in LIVE.bikes).map(s=>{const k=status(s,st.i);
-    return `<g class="mk ${k}${s.id===st.sel?' sel':''}" data-id="${s.id}" tabindex="0" role="button" transform="translate(${s.x} ${s.y})" aria-label="${s.short}: ${LABEL[k]}, ${f1(s.rent[st.i])} rentals and ${f1(s.ret[st.i])} returns this hour"><circle class="hit" r="11"/><circle class="ring" r="9"/>${k==='ok'?'<circle class="gl" r="3.6"/>':`<path class="gl" d="${GLYPH[k]}"/>`}${LIVE.on&&s.id in LIVE.bikes?`<text class="lv" ${(s.lx!=null?s.lx<0:s.x>DATA.w-20)?`x="${s.lx!=null?s.lx:-8.5}" text-anchor="end"`:`x="${s.lx!=null?s.lx:8.5}"`} y="${s.ly!=null?s.ly:4.2}">${LIVE.bikes[s.id]}</text>`:''}</g>`}).join('');
-  $('#lvkey').hidden=!LIVE.on;
+    return `<g class="mk ${k}${s.id===st.sel?' sel':''}" data-id="${s.id}" tabindex="0" role="button" transform="translate(${s.x} ${s.y})" aria-label="${s.short}: ${LABEL[k]}, ${f1(s.rent[st.i])} rentals and ${f1(s.ret[st.i])} returns this hour"><circle class="hit" r="11"/><circle class="ring" r="9"/>${k==='ok'?'<circle class="gl" r="3.6"/>':`<path class="gl" d="${GLYPH[k]}"/>`}${LV()&&s.id in LIVE.bikes?`<text class="lv" ${(s.lx!=null?s.lx<0:s.x>DATA.w-20)?`x="${s.lx!=null?s.lx:-8.5}" text-anchor="end"`:`x="${s.lx!=null?s.lx:8.5}"`} y="${s.ly!=null?s.ly:4.2}">${LIVE.bikes[s.id]}</text>`:''}</g>`}).join('');
+  $('#lvkey').hidden=!LV();
   const s=byId[st.sel],k=status(s,st.i),p=persist(s,st.i),n=cum(s,st.i);
   let why='Rentals and returns are close to even this hour.';
   if(k==='drain')why='Bikes leave faster than they come back this hour, so the station runs short.';
@@ -424,7 +432,7 @@ function renderMap(){
   if(p==='Temporary')why+=' Over the whole day the two even out.';
   if(p==='Structural')why+=' The gap also holds over the whole day, so it needs a truck.';
   $('#card').innerHTML=`<div class="row"><h2>${s.short}</h2><span class="pill ${k}">${LABEL[k]}</span>${chip(s)}</div>
-    <div class="kv">${LIVE.on&&s.id in LIVE.bikes?`<div class="now"><b>${LIVE.bikes[s.id]}</b><span>${LIVE.bikes[s.id]===1?'bike':'bikes'} here now, ${LIVE.when}</span></div>`:''}<div><b>${f1(s.rent[st.i])}</b><span>rentals, ${fmt(st.i)} to ${fmt(st.i+1)}</span></div><div><b>${f1(s.ret[st.i])}</b><span>returns, same hour</span></div><div><b>${sg(n)}</b><span>bikes since 06:00</span></div></div>
+    <div class="kv">${LV()&&s.id in LIVE.bikes?`<div class="now"><b>${LIVE.bikes[s.id]}</b><span>${LIVE.bikes[s.id]===1?'bike':'bikes'} here now, ${LIVE.when}</span></div>`:''}<div><b>${f1(s.rent[st.i])}</b><span>rentals, ${fmt(st.i)} to ${fmt(st.i+1)}</span></div><div><b>${f1(s.ret[st.i])}</b><span>returns, same hour</span></div><div><b>${sg(n)}</b><span>bikes since 06:00</span></div></div>
     <p>${why}</p><p class="note">Typical weekday total: ${Math.round(s.day.r)} rentals and ${Math.round(s.day.t)} returns.${s.id in LIVE.bikes?` ${LIVE.on?'Live':'Live snapshot'}, ${LIVE.when}: ${nb(LIVE.bikes[s.id])} available.`:''}</p>
     <div class="row"><button class="cta" id="go" type="button">See missions at ${fmt(st.i)}</button></div>`;
   $('#go').onclick=()=>{location.hash='missions'};
@@ -435,7 +443,7 @@ let MS=[];
 function renderPlan(){
   const opt=v=>S.filter(s=>s.id in LIVE.bikes).sort((a,b)=>b.kaist-a.kaist).map(s=>`<option value="${s.id}"${s.id===v?' selected':''}>${s.short}</option>`).join('');
   $('#from').innerHTML=opt(st.o);$('#to').innerHTML=opt(st.d);$('#slack').checked=st.slack;
-  $('#mtitle').textContent=`Missions at ${fmt(st.i)}`;
+  $('#mtitle').textContent=LV()?`Missions now, ${LIVE.when}`:`Missions at ${fmt(st.i)}`;
   MS=missions(st.i,st.ride).filter(m=>m.from.id in LIVE.bikes&&m.to.id in LIVE.bikes);const box=$('#recs');   // only stations the live API lists
   
   if(!st.slack)box.innerHTML='<p class="note">Missions are hidden because you are in a hurry.</p>';
@@ -444,8 +452,8 @@ function renderPlan(){
     return `<div class="rec"><h3>${m.from.short} → ${m.to.short}</h3>
       <p>${b} bike${b===1?'':'s'} needed this hour. ${status(m.from,st.i)==='fill'?'Bikes are piling up at the start':'The start has bikes to spare'}, and ${status(m.to,st.i)==='drain'?'the destination is running short':'the destination can take them'}.</p>
       <div class="kv"><div><b>${(m.dist/RIDE).toFixed(1)} min</b><span>ride, ${Math.round(m.dist)} m</span></div><div><b>${(walkM(m.to,m.from)/WALK).toFixed(0)} min</b><span>walk back</span></div><div><b>${m.pts} pts</b><span>${m.ends===2?'both ends count':'one end counts'}</span></div></div>
-      ${LIVE.on&&m.from.id in LIVE.bikes&&m.to.id in LIVE.bikes?`<p class="note">Now: ${nb(LIVE.bikes[m.from.id])} at the start, ${nb(LIVE.bikes[m.to.id])} at the destination.</p>`:''}
-      <div class="row"><button class="cta" type="button" data-acc="${n}"${LIVE.on&&(st.pend||!(LIVE.bikes[m.from.id]>0))?' disabled':''}>${LIVE.on&&LIVE.bikes[m.from.id]===0?'No bike at start':'Accept mission'}</button><button class="ghost" type="button" data-show="${n}">Show route</button></div></div>`}).join('')
+      ${LV()&&m.from.id in LIVE.bikes&&m.to.id in LIVE.bikes?`<p class="note">Now: ${nb(LIVE.bikes[m.from.id])} at the start, ${nb(LIVE.bikes[m.to.id])} at the destination.</p>`:''}
+      <div class="row"><button class="cta" type="button" data-acc="${n}"${LIVE.on&&(!LV()||st.pend||!(LIVE.bikes[m.from.id]>0))?' disabled':''}>${LIVE.on&&!LV()?'Live view only':LIVE.on&&LIVE.bikes[m.from.id]===0?'No bike at start':'Accept mission'}</button><button class="ghost" type="button" data-show="${n}">Show route</button></div></div>`}).join('')
     +(MS.length>6?`<p class="note">${MS.length-6} more smaller missions at this hour.</p>`:'');
   box.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>accept(MS[+b.dataset.acc]));
   box.querySelectorAll('[data-show]').forEach(b=>b.onclick=()=>{const m=MS[+b.dataset.show];st.o=m.from.id;st.d=m.to.id;$('#from').value=st.o;$('#to').value=st.d;renderRoute();$('#rmap').scrollIntoView({block:'center'})});
@@ -473,6 +481,7 @@ function accept(m){
   if(st.today>=3)return toast('Daily limit reached: 3 rewarded missions.');
   if(st.last&&st.last.o===m.to.id&&st.last.d===m.from.id)return toast('Round trips do not earn points.');
   if(LIVE.on){const a=LIVE.bikes[m.from.id],b=LIVE.bikes[m.to.id];
+    if(!LV())return toast('Switch to Live now to start a mission.');
     if(st.pend)return toast('Finish or cancel the mission in progress first.');
     if(a==null||b==null)return toast('No live count for one of these stations.');
     if(a<1)return toast('No bike at the start right now.');
@@ -502,9 +511,11 @@ function renderPoints(){
   $('#hist').innerHTML=st.hist.map(h=>`<div><span>${h.text}<br><span class="note">${h.when}</span></span><b>+${h.pts}</b></div>`).join('')||'<p class="note">No trips yet. Accept a suggestion in Plan to earn points.</p>';
 }
 function renderDays(){
-  $('#days').innerHTML=[['wk','Mon–Fri']].concat(DAYNAME.map((n,k)=>[String(k),n.slice(0,3)])).map(([k,n])=>`<button type="button" data-day="${k}" aria-pressed="${st.day===k}">${n}</button>`).join('');
-  $('#src').textContent=(st.day==='wk'?`Averages over ${DATA.days} term-time weekdays (${DATA.period})`:`Averages over ${DOW[st.day].n} ${DAYNAME[+st.day]}s in term time (2 Mar–19 Jun and 1 Sep–30 Oct 2026). A single day of the week has few samples, so small gaps are noisier than in the Mon–Fri view`)+`, from Tashu's public rental history. These are typical flows, not live bike counts.`}
-function render(){renderDays();$('#time').value=st.i;$('#clock').textContent=fmt(st.i);renderMap();renderPlan();renderInsights();renderPoints()}
+  $('#days').innerHTML=[['wk','Mon–Fri']].concat(DAYNAME.map((n,k)=>[String(k),n.slice(0,3)])).map(([k,n])=>`<button type="button" data-day="${k}" aria-pressed="${st.day===k}"${LV()?' disabled':''}>${n}</button>`).join('');
+  $('#src').textContent=(LV()?'Live view: the numbers on the map are bikes at each station now. The shapes and the missions use the typical flow for this hour, described next. ':'')+(st.day==='wk'?`Averages over ${DATA.days} term-time weekdays (${DATA.period})`:`Averages over ${DOW[st.day].n} ${DAYNAME[+st.day]}s in term time (2 Mar–19 Jun and 1 Sep–30 Oct 2026). A single day of the week has few samples, so small gaps are noisier than in the Mon–Fri view`)+`, from Tashu's public rental history. These are typical flows, not live bike counts.`}
+function render(){renderDays();const lv=LV();$('#mode').hidden=!LIVE.on;
+  document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.mode==='live')===lv)));
+  $('#time').disabled=lv;$('#play').disabled=lv;$('#time').value=st.i;$('#clock').textContent=lv?LIVE.when:fmt(st.i);renderMap();renderPlan();renderInsights();renderPoints()}
 
 const VIEWS=['map','missions','insights','points'];
 function showView(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'map';
@@ -514,6 +525,8 @@ function showView(){const v=VIEWS.includes(location.hash.slice(1))?location.hash
 window.addEventListener('hashchange',showView);
 
 $('#days').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(b){st.day=b.dataset.day;setDay(st.day);render()}});
+$('#mode').addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(!b)return;st.mode=b.dataset.mode;
+  if(LV()){if(timer){clearInterval(timer);timer=null;$('#play').textContent='▶'}goNow()}render();renderLive();renderPending()});
 $('#time').oninput=e=>{st.i=+e.target.value;render()};
 let timer=null;$('#play').onclick=()=>{const b=$('#play');
   if(timer){clearInterval(timer);timer=null;b.textContent='▶';b.setAttribute('aria-label','Play the day');return}
