@@ -1,0 +1,10 @@
+{
+  "regions": [
+    "icn1"
+  ],
+  "functions": {
+    "api/stations.js": {
+      "maxDuration": 10
+    }
+  }
+}
